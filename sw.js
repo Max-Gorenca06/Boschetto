@@ -1,4 +1,4 @@
-const CACHE_NAME = 'turni-boschetto-v19';
+const CACHE_NAME = 'turni-boschetto-v20';
 const urlsToCache = [
   './',
   './index.html',
@@ -14,7 +14,7 @@ self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => {
-        console.log('File salvati in cache v3!');
+        console.log('File salvati in cache v20!');
         return cache.addAll(urlsToCache);
       })
   );
