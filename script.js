@@ -528,6 +528,40 @@ if (confirm(`Vuoi davvero rimuovere ${person.name}?`)) {
     });
   }
 
+  const ECCEZIONI_REPARTO_STORAGE_KEY = 'eccezioni_reparto_confermate';
+
+  function getEccezioniConfermate() {
+      try {
+          const raw = localStorage.getItem(ECCEZIONI_REPARTO_STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+      } catch {
+          return [];
+      }
+  }
+
+  function salvaEccezioneConfermata(chiave) {
+      try {
+          const lista = getEccezioniConfermate();
+          if (!lista.includes(chiave)) {
+              lista.push(chiave);
+              localStorage.setItem(ECCEZIONI_REPARTO_STORAGE_KEY, JSON.stringify(lista.slice(-50)));
+          }
+      } catch {
+          // Ignora eventuali errori di storage
+      }
+  }
+
+  function rimuoviEccezioniSettimana(settimanaKey) {
+      try {
+          const prefisso = `${settimanaKey}|`;
+          const filtrate = getEccezioniConfermate().filter(k => !k.startsWith(prefisso));
+          localStorage.setItem(ECCEZIONI_REPARTO_STORAGE_KEY, JSON.stringify(filtrate));
+      } catch {
+          // Ignora eventuali errori di storage
+      }
+  }
+
   function addPersonToCell(cellDiv, name) {
     if (!isLoggedIn) return; 
     if (window.isHistoricalMode) return alert("⚠️ Sei in Modalità Archivio. Clicca 'Clona per oggi' se vuoi modificare questa griglia.");
@@ -547,6 +581,7 @@ if (confirm(`Vuoi davvero rimuovere ${person.name}?`)) {
     
     let sbagliato = false;
     let messaggioErrore = "";
+    let repartoDestinazione = "";
     
     if (datiStaff) {
         const gruppo = datiStaff.group ? datiStaff.group.toLowerCase() : "";
@@ -555,18 +590,33 @@ if (confirm(`Vuoi davvero rimuovere ${person.name}?`)) {
         // Rilevamento anomalia
         if (destinazione.includes("cucina") && gruppo === "sala") {
             sbagliato = true;
+            repartoDestinazione = "cucina";
             messaggioErrore = `⛔ Blocco Reparto: ${name} fa parte della Sala e non può essere inserito in Cucina.`;
         } else if (destinazione.includes("sala") && gruppo === "cucina") {
             sbagliato = true;
+            repartoDestinazione = "sala";
             messaggioErrore = `⛔ Blocco Reparto: ${name} fa parte della Cucina e non può essere inserito in Sala.`;
         }
 
         // Bivio di smistamento
         if (sbagliato) {
             if (eccezioniRepartoIds.includes(Number(datiStaff.id))) {
-                // Personale abilitato all'eccezione: chiediamo conferma
-                const procedi = confirm(messaggioErrore + `\n\nEccezione reparto per ${name}. Vuoi forzare l'inserimento lo stesso?`);
-                if (!procedi) return; // Se annulli, blocca. Altrimenti procede.
+                const settimanaKey = elements.startDatePicker?.value || 'default';
+                const chiaveConferma = `${settimanaKey}|${Number(datiStaff.id)}|${repartoDestinazione}`;
+                const giaInGrigliaNelReparto = Array.from(document.querySelectorAll('.cell')).some(c => {
+                    const cellTurno = (c.dataset.cellId?.split('-')[1] || '').toLowerCase();
+                    if (!cellTurno.includes(repartoDestinazione)) return false;
+                    return Array.from(c.querySelectorAll('.placed')).some(
+                        p => (p.dataset.name || '').toLowerCase() === name.toLowerCase()
+                    );
+                });
+                const giaConfermato = getEccezioniConfermate().includes(chiaveConferma) || giaInGrigliaNelReparto;
+
+                if (!giaConfermato) {
+                    const procedi = confirm(messaggioErrore + `\n\nEccezione reparto per ${name}. Vuoi forzare l'inserimento per questa settimana?`);
+                    if (!procedi) return; // Se annulli, blocca. Altrimenti procede.
+                }
+                salvaEccezioneConfermata(chiaveConferma);
             } else {
                 // Per tutti gli altri, blocco diretto
                 alert(messaggioErrore);
@@ -697,6 +747,8 @@ if (confirm(`Vuoi davvero rimuovere ${person.name}?`)) {
             c.innerHTML = '';
             updateCellCounter(c);
         });
+        const settimanaKey = elements.startDatePicker?.value || 'default';
+        rimuoviEccezioniSettimana(settimanaKey);
         await saveState();
         updateAllSidebarCounts();
         if (typeof renderMobileView === 'function') renderMobileView();
