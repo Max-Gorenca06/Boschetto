@@ -541,9 +541,9 @@ if (confirm(`Vuoi davvero rimuovere ${person.name}?`)) {
     const datiStaff = staff.find(s => s.name.toLowerCase() === name.toLowerCase());
 
     // ==========================================
-    // HACK BLOCCO REPARTI (Eccezione MAX)
+    // HACK BLOCCO REPARTI (Eccezioni MAX e MELI ZIO)
     // ==========================================
-    const mioNome = "MAX"; 
+    const eccezioniRepartoIds = [23, 26]; // 23: MAX, 26: MELI ZIO
     
     let sbagliato = false;
     let messaggioErrore = "";
@@ -563,9 +563,9 @@ if (confirm(`Vuoi davvero rimuovere ${person.name}?`)) {
 
         // Bivio di smistamento
         if (sbagliato) {
-            if (name.toLowerCase() === mioNome.toLowerCase()) {
-                // Se sei tu, chiediamo il permesso
-                const procedi = confirm(messaggioErrore + "\n\nSei tu, MAX. Vuoi forzare l'inserimento lo stesso?");
+            if (eccezioniRepartoIds.includes(Number(datiStaff.id))) {
+                // Personale abilitato all'eccezione: chiediamo conferma
+                const procedi = confirm(messaggioErrore + `\n\nEccezione reparto per ${name}. Vuoi forzare l'inserimento lo stesso?`);
                 if (!procedi) return; // Se annulli, blocca. Altrimenti procede.
             } else {
                 // Per tutti gli altri, blocco diretto
