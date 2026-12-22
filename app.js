@@ -6,6 +6,7 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const DAYS_ORDER = ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'];
+const NOMI_GIORNI_BASE = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
 const DAY_COLORS = {
     'Lunedì': '#3b82f6',
     'Martedì': '#ef4444',
@@ -21,6 +22,7 @@ let currentProfile = null;
 let realtimeChannel = null;
 let currentNotifications = [];
 let activeBossWeek = null;
+let activeBossDayIso = null;
 let missingStaffCache = [];
 let sessionLoginPin = null;
 let isFirstLoginPinPrompt = false;
@@ -731,8 +733,189 @@ async function loadEmployeeAbsences() {
 }
 
 // =========================================
-// CAPO: CONFERME TURNI & SOLLECITO
+// CAPO: TURNI DEL GIORNO & CONFERME
 // =========================================
+function buildWeekDays(startDateStr) {
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    const parts = String(startDateStr || '').split('T')[0].split('-').map(Number);
+    if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) {
+        return DAYS_ORDER.map(dayName => ({
+            iso: dayName.toLowerCase(),
+            dayName,
+            dayKey: dayName.toLowerCase(),
+            shortName: dayName.slice(0, 3),
+            dayNum: '',
+            fullLabel: dayName,
+            isToday: false
+        }));
+    }
+
+    const base = new Date(parts[0], parts[1] - 1, parts[2]);
+    if (isNaN(base.getTime())) {
+        return DAYS_ORDER.map(dayName => ({
+            iso: dayName.toLowerCase(),
+            dayName,
+            dayKey: dayName.toLowerCase(),
+            shortName: dayName.slice(0, 3),
+            dayNum: '',
+            fullLabel: dayName,
+            isToday: false
+        }));
+    }
+
+    const days = [];
+    for (let i = 0; i < 7; i++) {
+        const d = new Date(base);
+        d.setDate(base.getDate() + i);
+        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const dayName = NOMI_GIORNI_BASE[d.getDay()];
+        days.push({
+            iso,
+            dayName,
+            dayKey: dayName.toLowerCase(),
+            shortName: dayName.slice(0, 3),
+            dayNum: String(d.getDate()),
+            fullLabel: capitalize(d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })),
+            isToday: iso === todayIso
+        });
+    }
+    return days;
+}
+
+function buildDailyRosterHtml(datiGriglia, dayObj) {
+    const prefix = `${dayObj.dayKey}-`;
+    const buckets = {};
+    const extraKeys = [];
+    const standardKeys = new Set(['camere', 'cucina_pranzo', 'cucina_cena', 'sala_pranzo', 'sala_cena']);
+
+    for (const [key, people] of Object.entries(datiGriglia || {})) {
+        if (key.startsWith('_metadata') || !Array.isArray(people)) continue;
+        const keyLower = key.toLowerCase();
+        if (!keyLower.startsWith(prefix)) continue;
+        const shiftKey = keyLower.slice(prefix.length);
+        const clean = people
+            .filter(p => p && p.name && String(p.name).trim())
+            .map(p => ({ name: String(p.name).trim(), inDubbio: Boolean(p.inDubbio) }));
+        if (!clean.length) continue;
+        buckets[shiftKey] = (buckets[shiftKey] || []).concat(clean);
+        if (!standardKeys.has(shiftKey) && !extraKeys.includes(shiftKey)) {
+            extraKeys.push(shiftKey);
+        }
+    }
+
+    const sortEntries = (arr) => (arr || []).slice().sort((a, b) => {
+        if (a.inDubbio !== b.inDubbio) return a.inDubbio ? 1 : -1;
+        return a.name.localeCompare(b.name, 'it');
+    });
+
+    const renderChips = (arr, emptyText) => {
+        const sorted = sortEntries(arr);
+        if (!sorted.length) {
+            return `<span style="font-size:12.5px; color:#94a3b8; font-style:italic;">${emptyText}</span>`;
+        }
+        return sorted.map(p => (
+            p.inDubbio
+                ? `<span class="boss-staff-chip dubbio">❓ ${esc(p.name)}</span>`
+                : `<span class="boss-staff-chip">${esc(p.name)}</span>`
+        )).join('');
+    };
+
+    const workingUnique = new Set();
+    const dubbioUnique = new Set();
+    Object.values(buckets).forEach(arr => {
+        arr.forEach(p => {
+            const key = p.name.toLowerCase();
+            if (p.inDubbio) dubbioUnique.add(key);
+            else workingUnique.add(key);
+        });
+    });
+    // Se una persona lavora confermata su un turno e in dubbio su un altro, contiamola comunque anche in dubbio
+    const deptBadge = (items) => {
+        const work = new Set();
+        const dub = new Set();
+        items.forEach(p => {
+            const k = p.name.toLowerCase();
+            if (p.inDubbio) dub.add(k);
+            else work.add(k);
+        });
+        if (!work.size && !dub.size) return '<span style="font-size:12px; color:#94a3b8; font-weight:700;">0</span>';
+        if (!dub.size) return `<span style="font-size:12px; color:#334155; font-weight:800; background:#f1f5f9; padding:2px 9px; border-radius:999px;">${work.size}</span>`;
+        return `<span style="font-size:12px; color:#92400e; font-weight:800; background:#fef3c7; border:1px solid #fde68a; padding:2px 9px; border-radius:999px;">${work.size} + ${dub.size} ?</span>`;
+    };
+
+    const deptCard = (icon, title, color, allItems, bodyHtml) => `
+        <div class="card" style="padding:14px 16px; margin-bottom:10px; border-left:4px solid ${color};">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <div style="font-size:14.5px; font-weight:800; color:#0f172a;">${icon} ${title}</div>
+                ${deptBadge(allItems)}
+            </div>
+            ${bodyHtml}
+        </div>
+    `;
+
+    const camereItems = buckets['camere'] || [];
+    const cucinaPranzo = buckets['cucina_pranzo'] || [];
+    const cucinaCena = buckets['cucina_cena'] || [];
+    const salaPranzo = buckets['sala_pranzo'] || [];
+    const salaCena = buckets['sala_cena'] || [];
+
+    const renderSubRow = (label, arr) => `
+        <div style="display:flex; flex-direction:column; gap:6px;">
+            <div style="font-size:11.5px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.3px;">${label}</div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">${renderChips(arr, 'Nessuno')}</div>
+        </div>
+    `;
+
+    let cardsHtml = '';
+    cardsHtml += deptCard(
+        '🛏️', 'Camere', '#0284c7', camereItems,
+        `<div style="display:flex; flex-wrap:wrap; gap:6px;">${renderChips(camereItems, 'Nessuno assegnato')}</div>`
+    );
+    cardsHtml += deptCard(
+        '👨‍🍳', 'Cucina', '#ea580c', cucinaPranzo.concat(cucinaCena),
+        `<div style="display:flex; flex-direction:column; gap:11px;">
+            ${renderSubRow('☀️ Pranzo', cucinaPranzo)}
+            <div style="border-top:1px solid #f1f5f9;"></div>
+            ${renderSubRow('🌙 Cena', cucinaCena)}
+        </div>`
+    );
+    cardsHtml += deptCard(
+        '🍽️', 'Sala', '#7c3aed', salaPranzo.concat(salaCena),
+        `<div style="display:flex; flex-direction:column; gap:11px;">
+            ${renderSubRow('☀️ Pranzo', salaPranzo)}
+            <div style="border-top:1px solid #f1f5f9;"></div>
+            ${renderSubRow('🌙 Cena', salaCena)}
+        </div>`
+    );
+
+    if (extraKeys.length > 0) {
+        const extraItems = extraKeys.flatMap(k => buckets[k] || []);
+        const extraBody = extraKeys.map((k, idx) => {
+            const label = capitalize(k.replace(/_/g, ' '));
+            return `${idx > 0 ? '<div style="border-top:1px solid #f1f5f9;"></div>' : ''}${renderSubRow(esc(label), buckets[k] || [])}`;
+        }).join('');
+        cardsHtml += deptCard('📌', 'Altro', '#64748b', extraItems, `<div style="display:flex; flex-direction:column; gap:11px;">${extraBody}</div>`);
+    }
+
+    const totalDubbio = dubbioUnique.size;
+    return `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px; padding:2px 2px 0;">
+            <div style="display:flex; align-items:center; gap:7px;">
+                <strong style="font-size:15px; color:#0f172a;">${esc(dayObj.fullLabel)}</strong>
+                ${dayObj.isToday ? '<span style="background:#dcfce7; color:#15803d; font-size:10px; font-weight:800; padding:2px 7px; border-radius:999px;">OGGI</span>' : ''}
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+                <span style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-size:11.5px; font-weight:700; padding:3px 9px; border-radius:999px;">👥 ${workingUnique.size} al lavoro</span>
+                ${totalDubbio > 0 ? `<span style="background:#fef3c7; color:#92400e; border:1px dashed #f59e0b; font-size:11.5px; font-weight:700; padding:3px 9px; border-radius:999px;">❓ ${totalDubbio} in dubbio</span>` : ''}
+            </div>
+        </div>
+        ${cardsHtml}
+        ${totalDubbio > 0 ? '<div style="font-size:11.5px; color:#92400e; font-weight:600; margin:2px 2px 4px;">❓ = Persona messa in dubbio in griglia</div>' : ''}
+    `;
+}
+
 async function loadBossConferme(overrideWeek = null) {
     const el = document.getElementById('boss-conferme-content');
     if (!el || !isBossMode) return;
@@ -809,9 +992,29 @@ async function loadBossConferme(overrideWeek = null) {
             ? missing.map(n => `<span style="background:#fef3c7; color:#92400e; border:1px solid #fde68a; border-radius:999px; padding:5px 11px; font-size:12.5px; font-weight:700;">⏳ ${esc(n)}</span>`).join('')
             : (total > 0 ? '<div style="color:#166534; font-weight:700; font-size:14px;">🎉 Tutti hanno confermato i turni!</div>' : '<div style="color:#64748b; font-size:13px;">Nessun dipendente assegnato.</div>');
 
+        const weekDays = buildWeekDays(selected.data_lunedi);
+        const selectedDay = overrideWeek
+            ? (weekDays.find(d => d.isToday) || weekDays[0])
+            : (weekDays.find(d => d.iso === activeBossDayIso) || weekDays.find(d => d.isToday) || weekDays[0]);
+        activeBossDayIso = selectedDay.iso;
+
+        const dayPillsHtml = weekDays.map(d => {
+            const cls = ['boss-day-pill', d.isToday ? 'is-today' : '', d.iso === selectedDay.iso ? 'active' : ''].filter(Boolean).join(' ');
+            return `<button type="button" class="${cls}" data-day-iso="${esc(d.iso)}">
+                <span class="boss-day-pill-name">${esc(d.shortName)}</span>
+                <span class="boss-day-pill-num">${esc(d.dayNum || '•')}</span>
+            </button>`;
+        }).join('');
+
         el.innerHTML = `
-            <div style="font-size:12.5px; color:#64748b; margin:-6px 0 12px; font-weight:600;">Solo staff a chiamata in Sala</div>
-            <select id="boss-week-select" class="login-input" style="background:white;">${opts}</select>
+            <select id="boss-week-select" class="login-input" style="background:white; margin-bottom:10px;">${opts}</select>
+
+            <div id="boss-day-strip" class="boss-day-strip">${dayPillsHtml}</div>
+
+            <div id="boss-day-roster">${buildDailyRosterHtml(selected.dati_griglia || {}, selectedDay)}</div>
+
+            <div style="margin: 22px 0 6px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 17px; font-weight: 800; color: #0f172a;">✅ Conferme Lettura Turni</div>
+            <div style="font-size:12.5px; color:#64748b; margin-bottom:12px; font-weight:600;">Solo staff a chiamata in Sala</div>
 
             <div class="card">
                 <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;">
@@ -837,6 +1040,22 @@ async function loadBossConferme(overrideWeek = null) {
                 <div style="display:flex; flex-direction:column; gap:7px;">${confirmedHtml}</div>
             </div>
         `;
+
+        document.querySelectorAll('#boss-day-strip .boss-day-pill').forEach(pill => {
+            pill.addEventListener('click', () => {
+                const iso = pill.dataset.dayIso;
+                const picked = weekDays.find(d => d.iso === iso);
+                if (!picked) return;
+                activeBossDayIso = picked.iso;
+                document.querySelectorAll('#boss-day-strip .boss-day-pill').forEach(b => {
+                    b.classList.toggle('active', b.dataset.dayIso === picked.iso);
+                });
+                const rosterEl = document.getElementById('boss-day-roster');
+                if (rosterEl) {
+                    rosterEl.innerHTML = buildDailyRosterHtml(selected.dati_griglia || {}, picked);
+                }
+            });
+        });
 
         document.getElementById('boss-week-select')?.addEventListener('change', (e) => {
             loadBossConferme(e.target.value);

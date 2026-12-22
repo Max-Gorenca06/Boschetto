@@ -305,6 +305,66 @@
             color: #334155;
         }
         .field-label:first-child { margin-top: 0; }
+
+        /* CAPO: TURNI DEL GIORNO */
+        .boss-day-strip {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 5px;
+            margin-bottom: 14px;
+        }
+        .boss-day-pill {
+            padding: 8px 2px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            background: #fff;
+            color: var(--text);
+            text-align: center;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            font-family: inherit;
+            transition: all 0.15s;
+        }
+        .boss-day-pill.is-today:not(.active) {
+            border-color: #93c5fd;
+            background: #eff6ff;
+        }
+        .boss-day-pill.active {
+            background: var(--primary);
+            color: #fff;
+            border-color: var(--primary);
+            box-shadow: 0 4px 10px rgba(59, 130, 246, 0.28);
+        }
+        .boss-day-pill-name {
+            font-size: 10.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            opacity: 0.8;
+        }
+        .boss-day-pill-num {
+            font-size: 14px;
+            font-weight: 800;
+        }
+        .boss-staff-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 6px 11px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 700;
+            background: #eff6ff;
+            color: #1e3a8a;
+            border: 1px solid #bfdbfe;
+        }
+        .boss-staff-chip.dubbio {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1.5px dashed #f59e0b;
+        }
     </style>
 </head>
 <body>
@@ -384,11 +444,11 @@
                 <div id="my-absences"></div>
             </div>
 
-            <!-- CAPO: CONFERME TURNI -->
+            <!-- CAPO: TURNI DEL GIORNO & CONFERME -->
             <div id="view-boss-conferme" class="view">
-                <div class="section-title">✅ Conferme Lettura Turni</div>
+                <div class="section-title">📅 Turni del Giorno</div>
                 <div id="boss-conferme-content">
-                    <div class="empty-state">Caricamento conferme...</div>
+                    <div class="empty-state">Caricamento...</div>
                 </div>
             </div>
 
@@ -445,8 +505,8 @@
                 <span>Richieste</span>
             </div>
             <div class="nav-item" data-target="view-boss-conferme" id="nav-boss-conferme" style="display: none;">
-                <div class="nav-icon">✅</div>
-                <span>Conferme</span>
+                <div class="nav-icon">📅</div>
+                <span>Giorno</span>
             </div>
             <div class="nav-item" data-target="view-boss-assenze" id="nav-boss-assenze" style="display: none;">
                 <div class="nav-icon">🏖️</div>
@@ -513,6 +573,6 @@
     </div>
 
     <script src="js/boschetto_notifications.js?v=1"></script>
-    <script src="app.js?v=7"></script>
+    <script src="app.js?v=8"></script>
 </body>
 </html>
