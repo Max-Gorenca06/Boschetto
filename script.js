@@ -36,9 +36,40 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let isLoggedIn = false;
   let isOffline = false;
+  let hasUnpublishedChanges = false;
   window.isHistoricalMode = false;
   window.assenzeGlobali = [];
-  window.assenzeSettimana = {}; 
+  window.assenzeSettimana = {};
+
+  function updatePublishButtonState() {
+      const btn = document.getElementById('publishBtn');
+      if (!btn) return;
+      if (hasUnpublishedChanges) {
+          btn.textContent = '🚀 Pubblica Turni (da inviare!)';
+          btn.style.boxShadow = '0 0 0 3px rgba(255, 152, 0, 0.35)';
+      } else {
+          btn.textContent = '🚀 Pubblica Turni Online';
+          btn.style.boxShadow = 'none';
+      }
+  }
+
+  async function checkUnpublishedChanges() {
+      try {
+          const { data: rows } = await supabaseClient
+              .from('turni_salvati')
+              .select('id, updated_at')
+              .in('id', [1, 2]);
+          if (!Array.isArray(rows)) return;
+          const draft = rows.find(r => r.id === 1);
+          const pub = rows.find(r => r.id === 2);
+          if (draft && (!pub || new Date(draft.updated_at) > new Date(pub.updated_at))) {
+              hasUnpublishedChanges = true;
+          } else {
+              hasUnpublishedChanges = false;
+          }
+          updatePublishButtonState();
+      } catch (_) {}
+  }
 
   // --- FUNZIONE CERVELLO: RACCOGLIE TUTTI I DATI DELLA GRIGLIA ---
   function getGridData() {
@@ -61,6 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const { data: { session } } = await supabaseClient.auth.getSession();
       isLoggedIn = !!session; 
       aggiornaInterfacciaLogin();
+      if (isLoggedIn) checkUnpublishedChanges();
   }
 
   async function effettuaLogin() {
@@ -317,6 +349,8 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
         elements.saveStatus.textContent = `Salvato: ${new Date().toLocaleTimeString()}`;
         elements.saveStatus.style.color = "#666";
+        hasUnpublishedChanges = true;
+        updatePublishButtonState();
     }
   }
 
@@ -764,6 +798,16 @@ if (confirm(`Vuoi davvero rimuovere ${person.name}?`)) {
 // --- FUNZIONE UNIFICATA PER STAMPA E PDF ---
  // --- FUNZIONE UNIFICATA PER STAMPA E PDF ---
   async function gestisciEsportazione(azione) {
+    if (isLoggedIn && !window.isHistoricalMode && hasUnpublishedChanges) {
+        const verb = azione === 'stampa' ? 'stampare' : 'esportare il PDF';
+        const vuoiPubblicare = confirm(
+            `📱 Hai modifiche ai turni non ancora pubblicate sull'App!\n\nVuoi pubblicarle ora sull'App dei dipendenti (e inviare la notifica) prima di ${verb}?`
+        );
+        if (vuoiPubblicare) {
+            await pubblicaTurniOnline(true);
+        }
+    }
+
     const element = document.getElementById('main');
     const originalTitle = document.title;
     
@@ -1494,48 +1538,63 @@ document.getElementById('export-ics-btn')?.addEventListener('click', () => {
   // =========================================
   // LOGICA PUBBLICAZIONE E ARCHIVIAZIONE
   // =========================================
-  document.getElementById('publishBtn')?.addEventListener('click', async () => {
-      if (!isLoggedIn) return; 
-      
-      if (confirm("Sei sicuro di voler PUBBLICARE questi turni?\n\nI calendari dei dipendenti si aggiorneranno automaticamente con questa versione.")) {
-          showToast("Pubblicazione in corso...");
-          const data = getGridData(); 
-
-          const { error } = await supabaseClient.from('turni_salvati').upsert({ 
-              id: 2, 
-              dati_griglia: data, 
-              updated_at: new Date() 
-          });
-
-          if (data["_metadata_start_date"]) {
-              await supabaseClient.from('storico_turni').upsert({ 
-                  id: data["_metadata_start_date"], 
-                  dati_griglia: data 
-              });
-          }
-          
-          if (error) {
-              console.error("Errore pubblicazione:", error);
-              alert("Errore di rete durante la pubblicazione. Riprova.");
-          } else {
-              if (window.BoschettoNotifications) {
-                  const dataLun = data["_metadata_start_date"]
-                      ? data["_metadata_start_date"].split('-').reverse().join('/')
-                      : '';
-                  window.BoschettoNotifications.notifyEmployees(supabaseClient, {
-                      destinatario: 'TUTTI',
-                      titolo: '📅 Nuovi Turni Pubblicati!',
-                      messaggio: dataLun
-                          ? `Sono online i turni della settimana del ${dataLun}. Apri l'app per vederli e confermarli.`
-                          : `Sono online i nuovi turni. Apri l'app per vederli e confermarli.`,
-                      tipo: 'turni',
-                      url: './app.html'
-                  });
-              }
-              showToast("Turni pubblicati e notifica inviata! 🚀");
-          }
+  async function pubblicaTurniOnline(skipConfirm = false) {
+      if (!isLoggedIn) return false;
+      if (!skipConfirm && !confirm("Sei sicuro di voler PUBBLICARE questi turni?\n\nI calendari dei dipendenti si aggiorneranno automaticamente con questa versione.")) {
+          return false;
       }
-  });
+
+      showToast("Pubblicazione in corso...");
+      const data = getGridData();
+      const now = new Date();
+
+      const { error } = await supabaseClient.from('turni_salvati').upsert({
+          id: 2,
+          dati_griglia: data,
+          updated_at: now
+      });
+
+      if (data["_metadata_start_date"]) {
+          await supabaseClient.from('storico_turni').upsert({
+              id: data["_metadata_start_date"],
+              dati_griglia: data
+          });
+      }
+
+      if (error) {
+          console.error("Errore pubblicazione:", error);
+          alert("Errore di rete durante la pubblicazione. Riprova.");
+          return false;
+      }
+
+      hasUnpublishedChanges = false;
+      updatePublishButtonState();
+
+      if (window.BoschettoNotifications) {
+          const titoloGriglia = (data["_metadata_title"] || '').trim();
+          const dataLun = data["_metadata_start_date"]
+              ? data["_metadata_start_date"].split('-').reverse().join('/')
+              : '';
+          const msg = titoloGriglia
+              ? `Sono online: ${titoloGriglia}. Apri l'app per vederli e confermarli.`
+              : (dataLun
+                  ? `Sono online i turni della settimana del ${dataLun}. Apri l'app per vederli e confermarli.`
+                  : `Sono online i nuovi turni. Apri l'app per vederli e confermarli.`);
+
+          window.BoschettoNotifications.notifyEmployees(supabaseClient, {
+              destinatario: 'TUTTI',
+              titolo: '📅 Nuovi Turni Pubblicati!',
+              messaggio: msg,
+              tipo: 'turni',
+              url: './app.html'
+          });
+      }
+
+      showToast("Turni pubblicati e notifica inviata! 🚀");
+      return true;
+  }
+
+  document.getElementById('publishBtn')?.addEventListener('click', () => pubblicaTurniOnline(false));
 
   //=========================================
   // LOGICA OFFLINE-ONLINE
