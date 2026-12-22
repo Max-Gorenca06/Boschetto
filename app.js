@@ -108,6 +108,7 @@ function enterEmployeeMode(profile, options = {}) {
 
     document.getElementById('nav-turni').style.display = 'flex';
     document.getElementById('nav-richieste').style.display = 'flex';
+    document.getElementById('nav-boss-giorno').style.display = 'none';
     document.getElementById('nav-boss-conferme').style.display = 'none';
     document.getElementById('nav-boss-assenze').style.display = 'none';
     document.getElementById('boss-open-grid-link').style.display = 'none';
@@ -179,6 +180,7 @@ function enterBossMode(user) {
 
     document.getElementById('nav-turni').style.display = 'none';
     document.getElementById('nav-richieste').style.display = 'none';
+    document.getElementById('nav-boss-giorno').style.display = 'flex';
     document.getElementById('nav-boss-conferme').style.display = 'flex';
     document.getElementById('nav-boss-assenze').style.display = 'flex';
     document.getElementById('boss-open-grid-link').style.display = 'block';
@@ -186,7 +188,7 @@ function enterBossMode(user) {
     if (changePinBtn) changePinBtn.style.display = 'none';
 
     updateHeaderAndProfile();
-    setActiveTab('view-boss-conferme');
+    setActiveTab('view-boss-giorno');
 
     loadBossConferme();
     loadBossAssenze();
@@ -917,8 +919,9 @@ function buildDailyRosterHtml(datiGriglia, dayObj) {
 }
 
 async function loadBossConferme(overrideWeek = null) {
+    const giornoEl = document.getElementById('boss-giorno-content');
     const el = document.getElementById('boss-conferme-content');
-    if (!el || !isBossMode) return;
+    if ((!giornoEl && !el) || !isBossMode) return;
     if (overrideWeek) activeBossWeek = overrideWeek;
 
     try {
@@ -927,7 +930,9 @@ async function loadBossConferme(overrideWeek = null) {
             supabaseClient.from('staff').select('name, group, is_fisso')
         ]);
         if (weeks.length === 0) {
-            el.innerHTML = '<div class="empty-state"><div class="empty-icon">📅</div><div>Nessuna settimana pubblicata.</div></div>';
+            const emptyHtml = '<div class="empty-state"><div class="empty-icon">📅</div><div>Nessuna settimana pubblicata.</div></div>';
+            if (giornoEl) giornoEl.innerHTML = emptyHtml;
+            if (el) el.innerHTML = emptyHtml;
             return;
         }
 
@@ -1006,40 +1011,46 @@ async function loadBossConferme(overrideWeek = null) {
             </button>`;
         }).join('');
 
-        el.innerHTML = `
-            <select id="boss-week-select" class="login-input" style="background:white; margin-bottom:10px;">${opts}</select>
+        if (giornoEl) {
+            giornoEl.innerHTML = `
+                <select id="boss-giorno-week-select" class="login-input" style="background:white; margin-bottom:10px;">${opts}</select>
 
-            <div id="boss-day-strip" class="boss-day-strip">${dayPillsHtml}</div>
+                <div id="boss-day-strip" class="boss-day-strip">${dayPillsHtml}</div>
 
-            <div id="boss-day-roster">${buildDailyRosterHtml(selected.dati_griglia || {}, selectedDay)}</div>
+                <div id="boss-day-roster">${buildDailyRosterHtml(selected.dati_griglia || {}, selectedDay)}</div>
+            `;
+        }
 
-            <div style="margin: 22px 0 6px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 17px; font-weight: 800; color: #0f172a;">✅ Conferme Lettura Turni</div>
-            <div style="font-size:12.5px; color:#64748b; margin-bottom:12px; font-weight:600;">Solo staff a chiamata in Sala</div>
+        if (el) {
+            el.innerHTML = `
+                <div style="font-size:12.5px; color:#64748b; margin:-6px 0 12px; font-weight:600;">Solo staff a chiamata in Sala</div>
+                <select id="boss-week-select" class="login-input" style="background:white;">${opts}</select>
 
-            <div class="card">
-                <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;">
-                    <strong style="font-size:15.5px;">${done} su ${total} confermati</strong>
-                    <strong style="font-size:19px; color:${pct === 100 && total > 0 ? '#10b981' : '#2563eb'};">${pct}%</strong>
+                <div class="card">
+                    <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px;">
+                        <strong style="font-size:15.5px;">${done} su ${total} confermati</strong>
+                        <strong style="font-size:19px; color:${pct === 100 && total > 0 ? '#10b981' : '#2563eb'};">${pct}%</strong>
+                    </div>
+                    <div style="width:100%; height:12px; background:#e2e8f0; border-radius:999px; overflow:hidden; margin-bottom:14px;">
+                        <div style="width:${pct}%; height:100%; background:${pct === 100 && total > 0 ? '#10b981' : '#3b82f6'}; border-radius:999px; transition:width 0.3s;"></div>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:8px;">
+                        ${missing.length > 0 ? `<button id="boss-remind-btn" type="button" class="login-btn" style="background:#f59e0b; box-shadow:none; padding:12px; font-size:14.5px;">🔔 Sollecita chi manca (${missing.length})</button>` : ''}
+                        ${done > 0 ? `<button id="boss-reset-btn" type="button" style="width:100%; background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; border-radius:12px; padding:11px; font-size:13.5px; font-weight:700; cursor:pointer;">🔄 Resetta conferme settimana</button>` : ''}
+                    </div>
                 </div>
-                <div style="width:100%; height:12px; background:#e2e8f0; border-radius:999px; overflow:hidden; margin-bottom:14px;">
-                    <div style="width:${pct}%; height:100%; background:${pct === 100 && total > 0 ? '#10b981' : '#3b82f6'}; border-radius:999px; transition:width 0.3s;"></div>
-                </div>
-                <div style="display:flex; flex-direction:column; gap:8px;">
-                    ${missing.length > 0 ? `<button id="boss-remind-btn" type="button" class="login-btn" style="background:#f59e0b; box-shadow:none; padding:12px; font-size:14.5px;">🔔 Sollecita chi manca (${missing.length})</button>` : ''}
-                    ${done > 0 ? `<button id="boss-reset-btn" type="button" style="width:100%; background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; border-radius:12px; padding:11px; font-size:13.5px; font-weight:700; cursor:pointer;">🔄 Resetta conferme settimana</button>` : ''}
-                </div>
-            </div>
 
-            <div class="card">
-                <div style="font-size:12px; font-weight:800; color:#b45309; text-transform:uppercase; margin-bottom:10px;">⏳ Mancano ancora (${missing.length})</div>
-                <div style="display:flex; flex-wrap:wrap; gap:7px;">${missingHtml}</div>
-            </div>
+                <div class="card">
+                    <div style="font-size:12px; font-weight:800; color:#b45309; text-transform:uppercase; margin-bottom:10px;">⏳ Mancano ancora (${missing.length})</div>
+                    <div style="display:flex; flex-wrap:wrap; gap:7px;">${missingHtml}</div>
+                </div>
 
-            <div class="card">
-                <div style="font-size:12px; font-weight:800; color:#15803d; text-transform:uppercase; margin-bottom:10px;">✅ Confermati (${done})</div>
-                <div style="display:flex; flex-direction:column; gap:7px;">${confirmedHtml}</div>
-            </div>
-        `;
+                <div class="card">
+                    <div style="font-size:12px; font-weight:800; color:#15803d; text-transform:uppercase; margin-bottom:10px;">✅ Confermati (${done})</div>
+                    <div style="display:flex; flex-direction:column; gap:7px;">${confirmedHtml}</div>
+                </div>
+            `;
+        }
 
         document.querySelectorAll('#boss-day-strip .boss-day-pill').forEach(pill => {
             pill.addEventListener('click', () => {
@@ -1055,6 +1066,10 @@ async function loadBossConferme(overrideWeek = null) {
                     rosterEl.innerHTML = buildDailyRosterHtml(selected.dati_griglia || {}, picked);
                 }
             });
+        });
+
+        document.getElementById('boss-giorno-week-select')?.addEventListener('change', (e) => {
+            loadBossConferme(e.target.value);
         });
 
         document.getElementById('boss-week-select')?.addEventListener('change', (e) => {
@@ -1095,7 +1110,8 @@ async function loadBossConferme(overrideWeek = null) {
         });
     } catch (err) {
         console.error(err);
-        el.innerHTML = `<div style="color:#ef4444; text-align:center; padding:20px;">Errore caricamento conferme.</div>`;
+        if (giornoEl) giornoEl.innerHTML = `<div style="color:#ef4444; text-align:center; padding:20px;">Errore caricamento turni del giorno.</div>`;
+        if (el) el.innerHTML = `<div style="color:#ef4444; text-align:center; padding:20px;">Errore caricamento conferme.</div>`;
     }
 }
 

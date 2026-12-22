@@ -444,11 +444,19 @@
                 <div id="my-absences"></div>
             </div>
 
-            <!-- CAPO: TURNI DEL GIORNO & CONFERME -->
-            <div id="view-boss-conferme" class="view">
+            <!-- CAPO: TURNI DEL GIORNO -->
+            <div id="view-boss-giorno" class="view">
                 <div class="section-title">📅 Turni del Giorno</div>
-                <div id="boss-conferme-content">
+                <div id="boss-giorno-content">
                     <div class="empty-state">Caricamento...</div>
+                </div>
+            </div>
+
+            <!-- CAPO: CONFERME TURNI -->
+            <div id="view-boss-conferme" class="view">
+                <div class="section-title">✅ Conferme Lettura Turni</div>
+                <div id="boss-conferme-content">
+                    <div class="empty-state">Caricamento conferme...</div>
                 </div>
             </div>
 
@@ -504,9 +512,13 @@
                 <div class="nav-icon">🏖️</div>
                 <span>Richieste</span>
             </div>
-            <div class="nav-item" data-target="view-boss-conferme" id="nav-boss-conferme" style="display: none;">
+            <div class="nav-item" data-target="view-boss-giorno" id="nav-boss-giorno" style="display: none;">
                 <div class="nav-icon">📅</div>
                 <span>Giorno</span>
+            </div>
+            <div class="nav-item" data-target="view-boss-conferme" id="nav-boss-conferme" style="display: none;">
+                <div class="nav-icon">✅</div>
+                <span>Conferme</span>
             </div>
             <div class="nav-item" data-target="view-boss-assenze" id="nav-boss-assenze" style="display: none;">
                 <div class="nav-icon">🏖️</div>
@@ -573,6 +585,6 @@
     </div>
 
     <script src="js/boschetto_notifications.js?v=1"></script>
-    <script src="app.js?v=8"></script>
+    <script src="app.js?v=9"></script>
 </body>
 </html>
