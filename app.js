@@ -386,12 +386,14 @@ async function loadEmployeeShifts() {
             }
 
             const confirmedAt = confermeMap[w.data_lunedi];
-            if (confirmedAt) {
-                const d = new Date(confirmedAt);
-                const when = `${d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })} alle ${d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`;
-                html += `<div style="background:#dcfce7; border:1px solid #86efac; color:#166534; padding:12px 14px; border-radius:14px; font-size:13.5px; font-weight:700; margin-bottom:12px; text-align:center;">✅ Turni confermati il ${when}</div>`;
-            } else {
-                html += `<button type="button" onclick="window.confermaTurniSettimana('${esc(w.data_lunedi)}', this)" style="width:100%; background:#10b981; color:#fff; border:none; border-radius:14px; padding:14px 16px; font-size:15px; font-weight:800; margin-bottom:12px; cursor:pointer; box-shadow:0 6px 14px rgba(16,185,129,0.28);">✅ Ho visto e confermo questi turni</button>`;
+            if (w.isLive) {
+                if (confirmedAt) {
+                    const d = new Date(confirmedAt);
+                    const when = `${d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })} alle ${d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`;
+                    html += `<div style="background:#dcfce7; border:1px solid #86efac; color:#166534; padding:12px 14px; border-radius:14px; font-size:13.5px; font-weight:700; margin-bottom:12px; text-align:center;">✅ Turni confermati il ${when}</div>`;
+                } else {
+                    html += `<button type="button" onclick="window.confermaTurniSettimana('${esc(w.data_lunedi)}', this)" style="width:100%; background:#10b981; color:#fff; border:none; border-radius:14px; padding:14px 16px; font-size:15px; font-weight:800; margin-bottom:12px; cursor:pointer; box-shadow:0 6px 14px rgba(16,185,129,0.28);">✅ Ho visto e confermo questi turni</button>`;
+                }
             }
 
             DAYS_ORDER.forEach(dayName => {
