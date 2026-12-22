@@ -515,7 +515,7 @@ async function loadEmployeeShifts() {
             : supabaseClient.from('staff').select('name, group, is_fisso').ilike('name', currentProfile.name).maybeSingle();
 
         const [weeks, { data: confermeData }, { data: staffRow }] = await Promise.all([
-            fetchPublishedWeeks(4),
+            fetchPublishedWeeks(1),
             supabaseClient
                 .from('conferme_turni')
                 .select('data_lunedi, confermato_il')
@@ -533,8 +533,9 @@ async function loadEmployeeShifts() {
         const confermeMap = {};
         (confermeData || []).forEach(c => { confermeMap[c.data_lunedi] = c.confermato_il; });
 
+        const currentWeek = weeks.find(w => w.isLive) || weeks[0];
         let html = '';
-        weeks.forEach(w => {
+        [currentWeek].forEach(w => {
             const dati = w.dati_griglia || {};
             const myShifts = [];
 
@@ -570,14 +571,17 @@ async function loadEmployeeShifts() {
                 }
             }
 
-            DAYS_ORDER.forEach(dayName => {
+            const weekDays = buildWeekDays(w.data_lunedi);
+            weekDays.forEach(dayObj => {
+                const dayName = dayObj.dayName;
+                const dayLabel = dayObj.dayNum ? `${dayName} ${dayObj.dayNum}` : dayName;
                 const dayShifts = myShifts.filter(s => s.day === dayName);
                 if (dayShifts.length > 0) {
                     const desc = dayShifts.map(s => `${esc(s.shift)}${s.inDubbio ? ' <strong style="color:#d97706;">(?)</strong>' : ''}`).join(', ');
                     html += `
-                        <div class="shift-card" style="border-left-color:${DAY_COLORS[dayName] || '#3b82f6'}; ${!w.isLive ? 'opacity:0.85;' : ''}">
+                        <div class="shift-card" style="border-left-color:${DAY_COLORS[dayName] || '#3b82f6'};">
                             <div>
-                                <div class="shift-day">${dayName}</div>
+                                <div class="shift-day">${esc(dayLabel)}</div>
                                 <div class="shift-time">${desc}</div>
                             </div>
                             <span class="shift-role">${esc(currentProfile.group)}</span>
@@ -585,9 +589,9 @@ async function loadEmployeeShifts() {
                     `;
                 } else {
                     html += `
-                        <div class="shift-card" style="border-left-color:#cbd5e1; background:#f8fafc; box-shadow:none; ${!w.isLive ? 'opacity:0.75;' : ''}">
+                        <div class="shift-card" style="border-left-color:#cbd5e1; background:#f8fafc; box-shadow:none;">
                             <div>
-                                <div class="shift-day" style="color:#94a3b8;">${dayName}</div>
+                                <div class="shift-day" style="color:#94a3b8;">${esc(dayLabel)}</div>
                                 <div class="shift-time" style="color:#94a3b8; font-weight:500;">Riposo</div>
                             </div>
                         </div>
