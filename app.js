@@ -475,6 +475,14 @@ async function fetchPublishedWeeks(limitStorico = 6) {
     return weeks;
 }
 
+function requiresShiftConfirmation(person) {
+    if (!person) return false;
+    const nameUpper = String(person.name || '').trim().toUpperCase();
+    if (nameUpper === 'LUCA MARGA' || nameUpper === 'SOFIA') return true;
+    const groupLower = String(person.group || '').trim().toLowerCase();
+    return groupLower === 'sala' && !Boolean(person.is_fisso);
+}
+
 // =========================================
 // DIPENDENTE: TURNI & CONFERMA LETTURA
 // =========================================
@@ -483,13 +491,20 @@ async function loadEmployeeShifts() {
     if (!list || !currentProfile) return;
 
     try {
-        const [weeks, { data: confermeData }] = await Promise.all([
+        const staffQuery = currentProfile.id
+            ? supabaseClient.from('staff').select('name, group, is_fisso').eq('id', currentProfile.id).maybeSingle()
+            : supabaseClient.from('staff').select('name, group, is_fisso').ilike('name', currentProfile.name).maybeSingle();
+
+        const [weeks, { data: confermeData }, { data: staffRow }] = await Promise.all([
             fetchPublishedWeeks(4),
             supabaseClient
                 .from('conferme_turni')
                 .select('data_lunedi, confermato_il')
-                .eq('nome_dipendente', currentProfile.name)
+                .eq('nome_dipendente', currentProfile.name),
+            staffQuery
         ]);
+
+        const needsConfirm = requiresShiftConfirmation(staffRow || currentProfile);
 
         if (!weeks || weeks.length === 0) {
             list.innerHTML = '<div class="empty-state"><div class="empty-icon">🏖️</div><div>Nessun turno pubblicato al momento.</div></div>';
@@ -526,7 +541,7 @@ async function loadEmployeeShifts() {
             }
 
             const confirmedAt = confermeMap[w.data_lunedi];
-            if (w.isLive) {
+            if (w.isLive && needsConfirm) {
                 if (confirmedAt) {
                     const d = new Date(confirmedAt);
                     const when = `${d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })} alle ${d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`;
@@ -709,11 +724,19 @@ async function loadBossConferme(overrideWeek = null) {
     if (overrideWeek) activeBossWeek = overrideWeek;
 
     try {
-        const weeks = await fetchPublishedWeeks(8);
+        const [weeks, { data: staffRows }] = await Promise.all([
+            fetchPublishedWeeks(8),
+            supabaseClient.from('staff').select('name, group, is_fisso')
+        ]);
         if (weeks.length === 0) {
             el.innerHTML = '<div class="empty-state"><div class="empty-icon">📅</div><div>Nessuna settimana pubblicata.</div></div>';
             return;
         }
+
+        const staffMap = {};
+        (staffRows || []).forEach(s => {
+            if (s && s.name) staffMap[String(s.name).trim().toLowerCase()] = s;
+        });
 
         let selected = weeks.find(w => w.data_lunedi === activeBossWeek) || weeks[0];
         activeBossWeek = selected.data_lunedi;
@@ -725,7 +748,9 @@ async function loadBossConferme(overrideWeek = null) {
                 if (p && p.name && p.name.trim()) assignedSet.add(p.name.trim());
             });
         }
-        const assignedStaff = Array.from(assignedSet).sort((a, b) => a.localeCompare(b, 'it'));
+        const assignedStaff = Array.from(assignedSet)
+            .filter(name => requiresShiftConfirmation(staffMap[name.toLowerCase()]))
+            .sort((a, b) => a.localeCompare(b, 'it'));
 
         const { data: cRows } = await supabaseClient
             .from('conferme_turni')
@@ -770,6 +795,7 @@ async function loadBossConferme(overrideWeek = null) {
             : (total > 0 ? '<div style="color:#166534; font-weight:700; font-size:14px;">🎉 Tutti hanno confermato i turni!</div>' : '<div style="color:#64748b; font-size:13px;">Nessun dipendente assegnato.</div>');
 
         el.innerHTML = `
+            <div style="font-size:12.5px; color:#64748b; margin:-6px 0 12px; font-weight:600;">Solo staff a chiamata in Sala</div>
             <select id="boss-week-select" class="login-input" style="background:white;">${opts}</select>
 
             <div class="card">

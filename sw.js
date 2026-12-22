@@ -1,4 +1,4 @@
-const CACHE_NAME = 'turni-boschetto-v33';
+const CACHE_NAME = 'turni-boschetto-v36';
 const urlsToCache = [
   './',
   './index.html',
