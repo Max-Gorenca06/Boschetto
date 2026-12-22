@@ -895,6 +895,10 @@ function createStaffListItem(p) {
           document.getElementById('original-name').value = p.id; 
           document.getElementById('staff-fisso').checked = p.is_fisso || false;
           document.getElementById('staff-fa-camere').checked = p.fa_camere || false; // RIGA NUOVA
+          const emailInput = document.getElementById('staff-email');
+          const pinInput = document.getElementById('staff-pin');
+          if (emailInput) emailInput.value = p.email || '';
+          if (pinInput) pinInput.value = p.password || '';
       });
 
       // Logica tasto Elimina
@@ -978,12 +982,19 @@ elements.staffForm.addEventListener('submit', async (e) => {
       const maxShifts = document.getElementById('staff-max-shifts').value;
       const is_fisso = document.getElementById('staff-fisso').checked;
       const fa_camere = document.getElementById('staff-fa-camere').checked; // RIGA NUOVA
+      const email = (document.getElementById('staff-email')?.value || '').trim() || null;
+      const password = (document.getElementById('staff-pin')?.value || '').trim() || null;
 
       if (!name || !group) return alert("Dati mancanti");
 
       if (id) {
           const oldPerson = staff.find(p => p.id == id);
-          const { error } = await supabaseClient.from('staff').update({ name, group, maxShifts, is_fisso, fa_camere }).eq('id', id); // RIGA AGGIORNATA
+          let { error } = await supabaseClient.from('staff').update({ name, group, maxShifts, is_fisso, fa_camere, email, password }).eq('id', id);
+          if (error) {
+              // Fallback se le colonne email/password non sono ancora state aggiunte con SQL
+              const fb = await supabaseClient.from('staff').update({ name, group, maxShifts, is_fisso, fa_camere }).eq('id', id);
+              error = fb.error;
+          }
 
           if (!error && oldPerson && oldPerson.name !== name) {
               document.querySelectorAll(`.placed[data-name="${oldPerson.name}"]`).forEach(el => {
@@ -993,7 +1004,10 @@ elements.staffForm.addEventListener('submit', async (e) => {
               await saveState(); 
           }
       } else {
-          await supabaseClient.from('staff').insert([{ name, group, maxShifts, is_fisso, fa_camere }]); 
+          const { error: insErr } = await supabaseClient.from('staff').insert([{ name, group, maxShifts, is_fisso, fa_camere, email, password }]);
+          if (insErr) {
+              await supabaseClient.from('staff').insert([{ name, group, maxShifts, is_fisso, fa_camere }]);
+          }
       }
 
       await loadStaff(); 
@@ -1504,7 +1518,21 @@ document.getElementById('export-ics-btn')?.addEventListener('click', () => {
               console.error("Errore pubblicazione:", error);
               alert("Errore di rete durante la pubblicazione. Riprova.");
           } else {
-              showToast("Turni pubblicati e archiviati! 🚀");
+              if (window.BoschettoNotifications) {
+                  const dataLun = data["_metadata_start_date"]
+                      ? data["_metadata_start_date"].split('-').reverse().join('/')
+                      : '';
+                  window.BoschettoNotifications.notifyEmployees(supabaseClient, {
+                      destinatario: 'TUTTI',
+                      titolo: '📅 Nuovi Turni Pubblicati!',
+                      messaggio: dataLun
+                          ? `Sono online i turni della settimana del ${dataLun}. Apri l'app per vederli e confermarli.`
+                          : `Sono online i nuovi turni. Apri l'app per vederli e confermarli.`,
+                      tipo: 'turni',
+                      url: './app.html'
+                  });
+              }
+              showToast("Turni pubblicati e notifica inviata! 🚀");
           }
       }
   });
@@ -1711,6 +1739,15 @@ async function popolaModaleApprovazioni() {
             btnApprove.disabled = true;
             btnReject.disabled = true;
             await supabaseClient.from('assenze_globali').update({ stato: 'APPROVATA' }).eq('id', req.id);
+            if (window.BoschettoNotifications) {
+                window.BoschettoNotifications.notifyEmployees(supabaseClient, {
+                    destinatario: req.nome_dipendente,
+                    titolo: '✅ Richiesta Approvata',
+                    messaggio: `La tua richiesta (${req.turno_specifico.replace(/_/g, ' ')}) per ${dateStr} è stata approvata.`,
+                    tipo: 'assenza_approvata',
+                    url: './app.html'
+                });
+            }
             await caricaAssenzeGlobali(); // Aggiorna la memoria dei blocchi per la griglia
             controllaNotifiche(); // Aggiorna il pallino rosso
             popolaModaleApprovazioni(); // Togle la richiesta dalla campanella
@@ -1723,10 +1760,19 @@ async function popolaModaleApprovazioni() {
         btnReject.className = 'btn secondary';
         btnReject.style.cssText = "color: #dc3545; border: 1px solid #dc3545; flex: 1; padding: 8px; font-size: 14px;";
         btnReject.onclick = async () => {
-            if(confirm(`Sei sicuro di rifiutare la richiesta di ${req.nome_dipendente}? Verrà cancellata.`)) {
+            if(confirm(`Sei sicuro di rifiutare la richiesta di ${req.nome_dipendente}?`)) {
                 btnApprove.disabled = true;
                 btnReject.disabled = true;
-                await supabaseClient.from('assenze_globali').delete().eq('id', req.id);
+                await supabaseClient.from('assenze_globali').update({ stato: 'RIFIUTATA' }).eq('id', req.id);
+                if (window.BoschettoNotifications) {
+                    window.BoschettoNotifications.notifyEmployees(supabaseClient, {
+                        destinatario: req.nome_dipendente,
+                        titolo: '❌ Richiesta Rifiutata',
+                        messaggio: `La tua richiesta (${req.turno_specifico.replace(/_/g, ' ')}) per ${dateStr} è stata rifiutata.`,
+                        tipo: 'assenza_rifiutata',
+                        url: './app.html'
+                    });
+                }
                 controllaNotifiche(); // Aggiorna il pallino rosso
                 popolaModaleApprovazioni(); // Togle la richiesta dalla campanella
             }
@@ -1761,6 +1807,18 @@ function attivaAscoltoRealtime() {
                 const approvalsModal = document.getElementById('approvals-modal');
                 if (approvalsModal && approvalsModal.classList.contains('show')) {
                     popolaModaleApprovazioni();
+                }
+            }
+        )
+        .on(
+            'postgres_changes',
+            { event: 'INSERT', schema: 'public', table: 'notifiche' },
+            (payload) => {
+                const n = payload.new;
+                if (!n || n.destinatario !== 'ADMIN') return;
+                showToast(`${n.titolo} — ${n.messaggio}`);
+                if (window.BoschettoNotifications) {
+                    window.BoschettoNotifications.triggerLocalOSNotification(n.titolo, n.messaggio, './app.html');
                 }
             }
         )

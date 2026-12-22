@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Richiesta Assenze - Boschetto</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/boschetto_notifications.js?v=1"></script>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -127,6 +128,17 @@
             msgDiv.textContent = "Errore di connessione. Riprova.";
             console.error(error);
         } else {
+            if (window.BoschettoNotifications) {
+                const periodo = dataInizio === dataFine
+                    ? `per il ${dataInizio.split('-').reverse().join('/')}`
+                    : `dal ${dataInizio.split('-').reverse().join('/')} al ${dataFine.split('-').reverse().join('/')}`;
+                window.BoschettoNotifications.notifyAdmin(supabaseClient, {
+                    titolo: `🏖️ Nuova richiesta da ${nome}`,
+                    messaggio: `${nome} ha chiesto assenza (${turno.replace(/_/g, ' ')}) ${periodo}.`,
+                    tipo: 'nuova_richiesta',
+                    url: './app.html'
+                });
+            }
             msgDiv.style.color = "green";
             msgDiv.textContent = "✅ Richiesta inviata con successo! Puoi chiudere la pagina.";
             

@@ -9,6 +9,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Turni Boschetto">
+  <meta name="theme-color" content="#3b82f6">
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
   <title>Turni Boschetto</title>
   
   <link rel="stylesheet" href="style_v2.css">
@@ -65,6 +68,7 @@
     
     <div class="controls" style="margin-top: 20px; display: flex; flex-direction: column; gap: 8px;">
       <button class="btn" id="publishBtn" style="background: #ff9800; border: none; font-weight: bold; color: white;">🚀 Pubblica Turni Online</button>
+      <a href="app.html" target="_blank" class="btn" style="background: #10b981; border: none; font-weight: bold; color: white; text-decoration: none; text-align: center;">📱 Apri App</a>
       <button class="btn secondary" id="resetBtn">Svuota Griglia</button>
       <button class="btn" id="manageStaffBtn">Gestisci Personale</button>
       <button class="btn" id="printBtn">Stampa</button>
@@ -130,6 +134,8 @@
         <label style="font-size: 13px; display: flex; align-items: center; gap: 5px; color: #0277bd; width: 100%; margin-top: 5px;">
           <input type="checkbox" id="staff-fa-camere"> 🛏️Camere(Pranzo)
         </label>
+        <input type="email" id="staff-email" placeholder="Email App (opzionale)" style="margin-top: 5px;">
+        <input type="text" id="staff-pin" placeholder="PIN App (es. 1234)" style="margin-top: 5px;">
         <button type="submit" class="btn" style="margin-top: 10px;">Salva</button>
         <button type="button" class="btn secondary" id="cancel-edit" style="margin-top: 10px;">Annulla</button>
       </form>
@@ -183,6 +189,7 @@
     </div>
   </div>
 
-  <script src="script.js"></script>
+  <script src="js/boschetto_notifications.js?v=1"></script>
+  <script src="script.js?v=2"></script>
 </body>
 </html>
