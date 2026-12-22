@@ -190,4 +190,9 @@ BEGIN
 END;
 $$;
 
+-- 8. Protezione colonne sensibili (email, password) su public.staff
+REVOKE SELECT ON public.staff FROM anon;
+GRANT SELECT (id, created_at, name, "group", "maxShifts", is_fisso, fa_camere) ON public.staff TO anon;
+GRANT SELECT ON public.staff TO authenticated;
+
 NOTIFY pgrst, 'reload schema';
