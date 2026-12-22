@@ -5,10 +5,11 @@
 -- Script completamente idempotente (sicuro da rieseguire).
 -- =====================================================================================
 
--- 1. Colonne email e PIN (password) su public.staff
+-- 1. Colonne email, PIN (password) e flag primo cambio PIN su public.staff
 ALTER TABLE public.staff
   ADD COLUMN IF NOT EXISTS email TEXT,
-  ADD COLUMN IF NOT EXISTS password TEXT;
+  ADD COLUMN IF NOT EXISTS password TEXT,
+  ADD COLUMN IF NOT EXISTS pin_cambiato BOOLEAN NOT NULL DEFAULT false;
 
 -- 2. Tabella conferme lettura turni
 CREATE TABLE IF NOT EXISTS public.conferme_turni (
@@ -134,14 +135,15 @@ RETURNS TABLE (
     id BIGINT,
     name TEXT,
     email TEXT,
-    "group" TEXT
+    "group" TEXT,
+    pin_cambiato BOOLEAN
 )
 LANGUAGE sql
 SECURITY DEFINER
 STABLE
 SET search_path = public
 AS $$
-    SELECT s.id, s.name, s.email, s."group"
+    SELECT s.id, s.name, s.email, s."group", coalesce(s.pin_cambiato, false)
     FROM public.staff s
     WHERE s.password IS NOT NULL
       AND length(trim(s.password)) > 0
@@ -154,6 +156,66 @@ AS $$
 $$;
 
 GRANT EXECUTE ON FUNCTION public.verify_staff_credentials(TEXT, TEXT) TO anon, authenticated;
+
+-- 5b. RPC sicura per permettere al dipendente di cambiare autonomamente il proprio PIN
+DROP FUNCTION IF EXISTS public.change_staff_pin(BIGINT, TEXT, TEXT);
+CREATE OR REPLACE FUNCTION public.change_staff_pin(
+    p_staff_id BIGINT,
+    p_old_password TEXT,
+    p_new_password TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    updated_count INTEGER;
+BEGIN
+    IF length(trim(coalesce(p_new_password, ''))) < 4 THEN
+        RAISE EXCEPTION 'Il nuovo PIN deve avere almeno 4 caratteri.';
+    END IF;
+
+    UPDATE public.staff
+    SET password = trim(p_new_password),
+        pin_cambiato = true
+    WHERE id = p_staff_id
+      AND password IS NOT NULL
+      AND password = trim(p_old_password);
+
+    GET DIAGNOSTICS updated_count = ROW_COUNT;
+    RETURN updated_count = 1;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.change_staff_pin(BIGINT, TEXT, TEXT) TO anon, authenticated;
+
+-- 5c. RPC per segnare che il dipendente ha scelto di mantenere il PIN iniziale
+DROP FUNCTION IF EXISTS public.mark_staff_pin_kept(BIGINT, TEXT);
+CREATE OR REPLACE FUNCTION public.mark_staff_pin_kept(
+    p_staff_id BIGINT,
+    p_current_password TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    updated_count INTEGER;
+BEGIN
+    UPDATE public.staff
+    SET pin_cambiato = true
+    WHERE id = p_staff_id
+      AND password IS NOT NULL
+      AND password = trim(p_current_password);
+
+    GET DIAGNOSTICS updated_count = ROW_COUNT;
+    RETURN updated_count = 1;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.mark_staff_pin_kept(BIGINT, TEXT) TO anon, authenticated;
 
 -- 6. RPC per recuperare le subscription Push del Capo ('ADMIN') quando un dipendente conferma o invia ferie
 DROP FUNCTION IF EXISTS public.get_admin_push_subscriptions();

@@ -1033,11 +1033,19 @@ elements.staffForm.addEventListener('submit', async (e) => {
 
       if (id) {
           const oldPerson = staff.find(p => p.id == id);
-          let { error } = await supabaseClient.from('staff').update({ name, group, maxShifts, is_fisso, fa_camere, email, password }).eq('id', id);
+          const payload = { name, group, maxShifts, is_fisso, fa_camere, email, password };
+          if (oldPerson && password && String(oldPerson.password || '') !== String(password)) {
+              payload.pin_cambiato = false;
+          }
+          let { error } = await supabaseClient.from('staff').update(payload).eq('id', id);
           if (error) {
-              // Fallback se le colonne email/password non sono ancora state aggiunte con SQL
-              const fb = await supabaseClient.from('staff').update({ name, group, maxShifts, is_fisso, fa_camere }).eq('id', id);
-              error = fb.error;
+              // Fallback se pin_cambiato / email / password non esistono ancora nel DB
+              const fb1 = await supabaseClient.from('staff').update({ name, group, maxShifts, is_fisso, fa_camere, email, password }).eq('id', id);
+              error = fb1.error;
+              if (error) {
+                  const fb2 = await supabaseClient.from('staff').update({ name, group, maxShifts, is_fisso, fa_camere }).eq('id', id);
+                  error = fb2.error;
+              }
           }
 
           if (!error && oldPerson && oldPerson.name !== name) {

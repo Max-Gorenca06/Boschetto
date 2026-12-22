@@ -426,6 +426,8 @@
                     <div id="push-status" style="font-size: 12.5px; font-weight: 600; margin-top: 10px; display: none;"></div>
                 </div>
 
+                <button id="btn-open-change-pin" type="button" class="login-btn" style="background: #1e293b; box-shadow: none; margin-bottom: 12px;">🔑 Cambia il mio PIN</button>
+
                 <a id="boss-open-grid-link" href="index.html" style="display: none; text-align: center; text-decoration: none; background: #1e293b; color: white; padding: 14px; border-radius: 12px; font-size: 15px; font-weight: 700; margin-bottom: 12px;">📅 Apri Griglia Turni Completa</a>
 
                 <button id="logout-btn" type="button" class="login-btn" style="background: #ef4444; box-shadow: none;">Esci</button>
@@ -490,7 +492,27 @@
         </div>
     </div>
 
+    <!-- MODALE CAMBIO PIN (Primo accesso & da Profilo) -->
+    <div id="change-pin-modal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); z-index: 310; align-items: center; justify-content: center; padding: 20px;">
+        <div style="background: #fff; width: 100%; max-width: 340px; border-radius: 24px; padding: 26px 22px; text-align: center; box-shadow: 0 24px 48px rgba(0,0,0,0.22);">
+            <div style="width: 60px; height: 60px; margin: 0 auto 12px; border-radius: 18px; background: linear-gradient(135deg, #0f172a, #3b82f6); color: white; display: flex; align-items: center; justify-content: center; font-size: 28px; box-shadow: 0 8px 20px rgba(15,23,42,0.22);">🔐</div>
+            <h2 id="pin-modal-title" style="margin: 0 0 6px; font-size: 20px; font-weight: 800; color: #0f172a;">🔑 Cambia il tuo PIN</h2>
+            <p id="pin-modal-desc" style="margin: 0 0 18px; font-size: 13.5px; color: #475569; line-height: 1.45;">Scegli un PIN personale facile da ricordare (almeno 4 caratteri).</p>
+
+            <div id="pin-current-wrap">
+                <input type="password" id="pin-current" class="login-input" placeholder="PIN attuale" autocomplete="current-password">
+            </div>
+            <input type="password" id="pin-new" class="login-input" placeholder="Nuovo PIN (almeno 4 caratteri)" autocomplete="new-password">
+            <input type="password" id="pin-confirm" class="login-input" placeholder="Ripeti nuovo PIN" autocomplete="new-password">
+
+            <div id="pin-modal-error" style="color: #ef4444; font-size: 12.5px; font-weight: 700; margin-bottom: 12px; display: none;"></div>
+
+            <button id="pin-save-btn" type="button" class="login-btn" style="background: #10b981; box-shadow: 0 6px 14px rgba(16,185,129,0.25); margin-bottom: 8px;">💾 Salva Nuovo PIN</button>
+            <button id="pin-skip-btn" type="button" style="width: 100%; padding: 10px; background: none; border: none; color: #64748b; font-size: 14px; font-weight: 600; cursor: pointer;">Annulla</button>
+        </div>
+    </div>
+
     <script src="js/boschetto_notifications.js?v=1"></script>
-    <script src="app.js?v=2"></script>
+    <script src="app.js?v=3"></script>
 </body>
 </html>

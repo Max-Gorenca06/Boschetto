@@ -22,6 +22,8 @@ let realtimeChannel = null;
 let currentNotifications = [];
 let activeBossWeek = null;
 let missingStaffCache = [];
+let sessionLoginPin = null;
+let isFirstLoginPinPrompt = false;
 
 function esc(str) {
     return String(str ?? '')
@@ -90,13 +92,14 @@ function updateHeaderAndProfile() {
     document.getElementById('prof-role').textContent = isBossMode ? 'Amministratore' : (currentProfile.group || 'Staff');
 }
 
-function enterEmployeeMode(profile) {
+function enterEmployeeMode(profile, options = {}) {
     isBossMode = false;
     currentProfile = {
         id: profile.id,
         name: profile.name,
         email: profile.email || '',
-        group: profile.group || 'Staff'
+        group: profile.group || 'Staff',
+        pin_cambiato: profile.pin_cambiato === true
     };
     document.getElementById('login-screen').style.display = 'none';
     document.getElementById('app-screen').style.display = 'flex';
@@ -106,6 +109,8 @@ function enterEmployeeMode(profile) {
     document.getElementById('nav-boss-conferme').style.display = 'none';
     document.getElementById('nav-boss-assenze').style.display = 'none';
     document.getElementById('boss-open-grid-link').style.display = 'none';
+    const changePinBtn = document.getElementById('btn-open-change-pin');
+    if (changePinBtn) changePinBtn.style.display = 'block';
 
     updateHeaderAndProfile();
     setActiveTab('view-turni');
@@ -115,7 +120,48 @@ function enterEmployeeMode(profile) {
     loadNotifications();
     setupRealtime();
     checkPushStatus();
-    maybeShowPushPrompt();
+
+    const shouldAskPinChange =
+        options.justLoggedIn === true &&
+        currentProfile.pin_cambiato !== true &&
+        localStorage.getItem('boschetto_pin_seen_' + currentProfile.id) !== '1';
+
+    if (shouldAskPinChange) {
+        openChangePinModal(true);
+    } else {
+        maybeShowPushPrompt();
+    }
+}
+
+function openChangePinModal(firstLoginMode = false) {
+    const modal = document.getElementById('change-pin-modal');
+    if (!modal || isBossMode || !currentProfile) return;
+
+    isFirstLoginPinPrompt = Boolean(firstLoginMode);
+    const titleEl = document.getElementById('pin-modal-title');
+    const descEl = document.getElementById('pin-modal-desc');
+    const currentWrap = document.getElementById('pin-current-wrap');
+    const skipBtn = document.getElementById('pin-skip-btn');
+    const errEl = document.getElementById('pin-modal-error');
+
+    document.getElementById('pin-current').value = '';
+    document.getElementById('pin-new').value = '';
+    document.getElementById('pin-confirm').value = '';
+    errEl.style.display = 'none';
+
+    if (isFirstLoginPinPrompt && sessionLoginPin) {
+        titleEl.textContent = '🔐 Vuoi cambiare il tuo PIN?';
+        descEl.textContent = 'È il tuo primo accesso: puoi scegliere un PIN personale (almeno 4 caratteri) oppure tenere quello attuale.';
+        currentWrap.style.display = 'none';
+        skipBtn.textContent = 'Mantieni PIN attuale';
+    } else {
+        titleEl.textContent = '🔑 Cambia il tuo PIN';
+        descEl.textContent = 'Inserisci il PIN attuale e scegli un nuovo PIN di almeno 4 caratteri.';
+        currentWrap.style.display = 'block';
+        skipBtn.textContent = 'Annulla';
+    }
+
+    modal.style.display = 'flex';
 }
 
 function enterBossMode(user) {
@@ -134,6 +180,8 @@ function enterBossMode(user) {
     document.getElementById('nav-boss-conferme').style.display = 'flex';
     document.getElementById('nav-boss-assenze').style.display = 'flex';
     document.getElementById('boss-open-grid-link').style.display = 'block';
+    const changePinBtn = document.getElementById('btn-open-change-pin');
+    if (changePinBtn) changePinBtn.style.display = 'none';
 
     updateHeaderAndProfile();
     setActiveTab('view-boss-conferme');
@@ -195,6 +243,96 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.getElementById('push-btn')?.addEventListener('click', handleSubscribePush);
     document.getElementById('absence-form')?.addEventListener('submit', submitEmployeeAbsence);
+
+    // Bind cambio PIN
+    document.getElementById('btn-open-change-pin')?.addEventListener('click', () => openChangePinModal(false));
+
+    document.getElementById('pin-skip-btn')?.addEventListener('click', async () => {
+        const modal = document.getElementById('change-pin-modal');
+        const wasFirst = isFirstLoginPinPrompt;
+        if (modal) modal.style.display = 'none';
+        if (wasFirst && currentProfile) {
+            isFirstLoginPinPrompt = false;
+            localStorage.setItem('boschetto_pin_seen_' + currentProfile.id, '1');
+            if (sessionLoginPin) {
+                try {
+                    await supabaseClient.rpc('mark_staff_pin_kept', {
+                        p_staff_id: currentProfile.id,
+                        p_current_password: sessionLoginPin
+                    });
+                } catch (_) {}
+            }
+            maybeShowPushPrompt();
+        }
+    });
+
+    document.getElementById('pin-save-btn')?.addEventListener('click', async () => {
+        const errEl = document.getElementById('pin-modal-error');
+        const saveBtn = document.getElementById('pin-save-btn');
+        const modal = document.getElementById('change-pin-modal');
+        const useSessionPin = isFirstLoginPinPrompt && sessionLoginPin;
+        const oldPin = useSessionPin ? sessionLoginPin : document.getElementById('pin-current').value.trim();
+        const newPin = document.getElementById('pin-new').value.trim();
+        const confirmPin = document.getElementById('pin-confirm').value.trim();
+
+        errEl.style.display = 'none';
+
+        if (!oldPin) {
+            errEl.textContent = 'Inserisci il tuo PIN attuale.';
+            errEl.style.display = 'block';
+            return;
+        }
+        if (newPin.length < 4) {
+            errEl.textContent = 'Il nuovo PIN deve avere almeno 4 caratteri.';
+            errEl.style.display = 'block';
+            return;
+        }
+        if (newPin !== confirmPin) {
+            errEl.textContent = 'I due nuovi PIN non coincidono.';
+            errEl.style.display = 'block';
+            return;
+        }
+
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Salvataggio...';
+
+        try {
+            const { data: ok, error } = await supabaseClient.rpc('change_staff_pin', {
+                p_staff_id: currentProfile.id,
+                p_old_password: oldPin,
+                p_new_password: newPin
+            });
+
+            if (error) throw error;
+
+            if (ok !== true) {
+                errEl.textContent = 'Il PIN attuale non è corretto.';
+                errEl.style.display = 'block';
+                return;
+            }
+
+            sessionLoginPin = newPin;
+            currentProfile.pin_cambiato = true;
+            localStorage.setItem('boschetto_app_employee', JSON.stringify(currentProfile));
+            localStorage.setItem('boschetto_pin_seen_' + currentProfile.id, '1');
+
+            const wasFirst = isFirstLoginPinPrompt;
+            isFirstLoginPinPrompt = false;
+            modal.style.display = 'none';
+            showToast('✅ PIN aggiornato!', 'D\'ora in poi potrai entrare con il tuo nuovo PIN.');
+
+            if (wasFirst) {
+                maybeShowPushPrompt();
+            }
+        } catch (ex) {
+            console.error('Errore cambio PIN:', ex);
+            errEl.textContent = ex.message || 'Errore durante il cambio PIN.';
+            errEl.style.display = 'block';
+        } finally {
+            saveBtn.disabled = false;
+            saveBtn.textContent = '💾 Salva Nuovo PIN';
+        }
+    });
 
     document.getElementById('logout-btn')?.addEventListener('click', async () => {
         localStorage.removeItem('boschetto_app_employee');
@@ -275,9 +413,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             if (staffProfile) {
+                sessionLoginPin = password;
                 localStorage.removeItem('boschetto_app_mode');
                 localStorage.setItem('boschetto_app_employee', JSON.stringify(staffProfile));
-                enterEmployeeMode(staffProfile);
+                enterEmployeeMode(staffProfile, { justLoggedIn: true });
                 return;
             }
 
