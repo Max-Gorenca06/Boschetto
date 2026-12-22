@@ -1,4 +1,4 @@
-const CACHE_NAME = 'turni-boschetto-v36';
+const CACHE_NAME = 'turni-boschetto-v37';
 const urlsToCache = [
   './',
   './index.html',
@@ -16,7 +16,9 @@ const urlsToCache = [
 self.addEventListener('install', event => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(urlsToCache).catch(() => {}))
+    caches.open(CACHE_NAME).then(cache =>
+      cache.addAll(urlsToCache.map(url => new Request(url, { cache: 'reload' }))).catch(() => {})
+    )
   );
 });
 
@@ -26,7 +28,7 @@ self.addEventListener('fetch', event => {
   if (reqUrl.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-store' })
       .then(networkResponse => {
         if (networkResponse && networkResponse.status === 200) {
           const clone = networkResponse.clone();

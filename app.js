@@ -199,7 +199,22 @@ function enterBossMode(user) {
 // =========================================
 document.addEventListener('DOMContentLoaded', async () => {
     if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        const hadController = !!navigator.serviceWorker.controller;
+        let swReloading = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (!hadController || swReloading) return;
+            swReloading = true;
+            window.location.reload();
+        });
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+            .then(registration => {
+                registration.update().catch(() => {});
+                document.addEventListener('visibilitychange', () => {
+                    if (!document.hidden) registration.update().catch(() => {});
+                });
+                setInterval(() => registration.update().catch(() => {}), 5 * 60 * 1000);
+            })
+            .catch(() => {});
     }
 
     // Bind nav tabs
