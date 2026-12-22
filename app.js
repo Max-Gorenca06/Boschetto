@@ -533,7 +533,7 @@ async function loadEmployeeAbsences() {
         const { data } = await supabaseClient
             .from('assenze_globali')
             .select('*')
-            .eq('nome_dipendente', currentProfile.name)
+            .ilike('nome_dipendente', currentProfile.name)
             .order('created_at', { ascending: false })
             .limit(12);
 
