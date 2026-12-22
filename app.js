@@ -376,9 +376,10 @@ async function loadEmployeeShifts() {
                 }
             }
 
-            const label = getMondayLabel(w.data_lunedi);
+            const titoloGriglia = (dati._metadata_title || '').trim();
+            const label = titoloGriglia || `Settimana del ${getMondayLabel(w.data_lunedi)}`;
             const liveBadge = w.isLive ? ' <span style="background:#dcfce7;color:#166534;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;">ONLINE</span>' : '';
-            html += `<div style="font-size:12.5px; color:#64748b; margin:18px 0 8px; font-weight:700; text-transform:uppercase;">Settimana del ${label}${liveBadge}</div>`;
+            html += `<div style="font-size:12.5px; color:#64748b; margin:18px 0 8px; font-weight:700; text-transform:uppercase;">${esc(label)}${liveBadge}</div>`;
 
             if (myShifts.length === 0) {
                 html += `<div class="card" style="text-align:center; color:#64748b; font-size:14px;">Nessun turno assegnato in questa settimana.</div>`;
@@ -607,9 +608,12 @@ async function loadBossConferme(overrideWeek = null) {
         const done = confirmed.length;
         const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
-        const opts = weeks.map(w =>
-            `<option value="${esc(w.data_lunedi)}" ${w.data_lunedi === activeBossWeek ? 'selected' : ''}>Settimana del ${getMondayLabel(w.data_lunedi)}${w.isLive ? ' 🟢' : ''}</option>`
-        ).join('');
+        const opts = weeks.map(w => {
+            const title = (w.dati_griglia && w.dati_griglia._metadata_title)
+                ? w.dati_griglia._metadata_title.trim()
+                : `Settimana del ${getMondayLabel(w.data_lunedi)}`;
+            return `<option value="${esc(w.data_lunedi)}" ${w.data_lunedi === activeBossWeek ? 'selected' : ''}>${esc(title)}${w.isLive ? ' 🟢' : ''}</option>`;
+        }).join('');
 
         const confirmedHtml = confirmed.length > 0
             ? confirmed.map(c => {
